@@ -126,6 +126,27 @@ describe('Daily Routine App', () => {
     expect(persisted.state.jobs[0].color).toBe('#ff0000')
   })
 
+  it('updates job time from the list and persists to localStorage', () => {
+    render(<App />)
+    mockClockRect()
+
+    createJobByDrag()
+
+    const startInput = screen.getByLabelText('Job start time')
+    const endInput = screen.getByLabelText('Job end time')
+
+    fireEvent.change(startInput, { target: { value: '09:00' } })
+    fireEvent.change(endInput, { target: { value: '11:30' } })
+    fireEvent.blur(endInput)
+
+    expect(screen.getByText('09:00 - 11:30')).toBeInTheDocument()
+    expect(screen.getByText('150 min')).toBeInTheDocument()
+
+    const persisted = JSON.parse(window.localStorage.getItem('daily-routine.v1') || '{}')
+    expect(persisted.state.jobs[0].startMinute).toBe(540)
+    expect(persisted.state.jobs[0].endMinute).toBe(690)
+  })
+
   it('updates timezone through selector', async () => {
     const user = userEvent.setup()
 

@@ -42,6 +42,7 @@ function App() {
           selectedJobId={state.ui.selectedJobId}
           timezone={state.timezone}
           onSelectJob={setSelectedJob}
+          onUpdateTime={updateJobTime}
           onUpdateMeta={updateJobMeta}
           onDelete={deleteJob}
         />

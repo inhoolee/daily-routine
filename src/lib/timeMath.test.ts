@@ -4,6 +4,7 @@ import {
   snapMinute,
   splitWrappedJob,
   durationMinutes,
+  parseClockValue,
   signedMinuteDelta,
 } from './timeMath'
 
@@ -37,6 +38,19 @@ describe('timeMath', () => {
   it('computes wrapped duration accurately', () => {
     expect(durationMinutes(1380, 60)).toBe(120)
     expect(durationMinutes(60, 180)).toBe(120)
+  })
+
+  it('parses valid clock values', () => {
+    expect(parseClockValue('00:00')).toBe(0)
+    expect(parseClockValue('09:30')).toBe(570)
+    expect(parseClockValue('23:59')).toBe(1439)
+  })
+
+  it('rejects invalid clock values', () => {
+    expect(parseClockValue('')).toBeNull()
+    expect(parseClockValue('9:30')).toBeNull()
+    expect(parseClockValue('24:00')).toBeNull()
+    expect(parseClockValue('12:60')).toBeNull()
   })
 
   it('returns shortest signed minute delta', () => {

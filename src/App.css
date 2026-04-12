@@ -263,6 +263,31 @@
   letter-spacing: 0.03em;
 }
 
+.job-list__time-editor {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin-top: 0.7rem;
+}
+
+.job-list__time-editor label {
+  flex: 1 1 0;
+}
+
+.job-list__time-editor input {
+  width: 100%;
+  border: 1px solid #dcc0a7;
+  border-radius: 8px;
+  padding: 0.45rem 0.6rem;
+  font: inherit;
+  background: #fff;
+}
+
+.job-list__time-separator {
+  color: var(--muted);
+  font-weight: 700;
+}
+
 .job-list__duration {
   margin: 0;
   color: var(--muted);
