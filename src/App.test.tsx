@@ -14,6 +14,15 @@ const rect = {
   toJSON: () => ({}),
 }
 
+function pointForMinute(minute: number, radius = 168) {
+  const angle = (minute / 1440) * Math.PI * 2 - Math.PI / 2
+
+  return {
+    clientX: 210 + radius * Math.cos(angle),
+    clientY: 210 + radius * Math.sin(angle),
+  }
+}
+
 function mockClockRect() {
   const svg = screen.getByTestId('radial-clock-svg') as unknown as SVGSVGElement
   Object.defineProperty(svg, 'getBoundingClientRect', {
@@ -25,22 +34,21 @@ function mockClockRect() {
 function createJobByDrag() {
   const ring = screen.getByTestId('clock-create-ring')
   const svg = screen.getByTestId('radial-clock-svg')
+  const start = pointForMinute(0)
+  const end = pointForMinute(360)
 
   fireEvent.pointerDown(ring, {
     button: 0,
     pointerId: 1,
-    clientX: 210,
-    clientY: 42,
+    ...start,
   })
   fireEvent.pointerMove(svg, {
     pointerId: 1,
-    clientX: 378,
-    clientY: 210,
+    ...end,
   })
   fireEvent.pointerUp(svg, {
     pointerId: 1,
-    clientX: 378,
-    clientY: 210,
+    ...end,
   })
 }
 
@@ -57,6 +65,56 @@ describe('Daily Routine App', () => {
 
     expect(screen.getByDisplayValue('New Job')).toBeInTheDocument()
     expect(screen.getByText('00:00 - 06:00')).toBeInTheDocument()
+  })
+
+  it('does not create a job on a single click of the clock ring', () => {
+    render(<App />)
+    mockClockRect()
+
+    const ring = screen.getByTestId('clock-create-ring')
+    const svg = screen.getByTestId('radial-clock-svg')
+    const point = pointForMinute(240)
+
+    fireEvent.pointerDown(ring, {
+      button: 0,
+      pointerId: 7,
+      ...point,
+    })
+    fireEvent.pointerUp(svg, {
+      pointerId: 7,
+      ...point,
+    })
+
+    expect(screen.queryByDisplayValue('New Job')).not.toBeInTheDocument()
+    expect(screen.getByText('Drag on the clock ring to create your first job.')).toBeInTheDocument()
+  })
+
+  it('creates a minimum-duration job for a short drag in the same snapped bucket', () => {
+    render(<App />)
+    mockClockRect()
+
+    const ring = screen.getByTestId('clock-create-ring')
+    const svg = screen.getByTestId('radial-clock-svg')
+    const start = pointForMinute(240, 168)
+    const end = pointForMinute(240, 176)
+
+    fireEvent.pointerDown(ring, {
+      button: 0,
+      pointerId: 8,
+      ...start,
+    })
+    fireEvent.pointerMove(svg, {
+      pointerId: 8,
+      ...end,
+    })
+    fireEvent.pointerUp(svg, {
+      pointerId: 8,
+      ...end,
+    })
+
+    expect(screen.getByDisplayValue('New Job')).toBeInTheDocument()
+    expect(screen.getByText('04:00 - 04:15')).toBeInTheDocument()
+    expect(screen.getByText('15 min')).toBeInTheDocument()
   })
 
   it('resizes a job by dragging an arc handle', () => {

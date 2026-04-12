@@ -28,6 +28,11 @@ type DragState =
       pointerId: number
       startMinute: number
       currentMinute: number
+      originPoint: {
+        x: number
+        y: number
+      }
+      hasDragged: boolean
     }
   | {
       mode: 'resize-start'
@@ -57,6 +62,7 @@ const OUTER_RADIUS = 168
 const LANE_THICKNESS = 16
 const LANE_GAP = 6
 const MINIMUM_DURATION = 15
+const CREATE_DRAG_THRESHOLD = 5
 
 function polarPoint(radius: number, minute: number) {
   const angle = minuteToAngle(minute) - 90
@@ -112,17 +118,21 @@ function viewBoxPointFromPointer(
   }
 }
 
+function minuteFromPoint(point: { x: number; y: number }): number {
+  const angle = (Math.atan2(point.y - CENTER, point.x - CENTER) * 180) / Math.PI + 90
+  const normalizedAngle = angle < 0 ? angle + 360 : angle
+  const minute = (normalizedAngle / 360) * 1440
+
+  return snapMinute(minute)
+}
+
 function minuteFromPointer(event: ReactPointerEvent<SVGSVGElement | SVGElement>): number | null {
   const point = viewBoxPointFromPointer(event)
   if (!point) {
     return null
   }
 
-  const angle = (Math.atan2(point.y - CENTER, point.x - CENTER) * 180) / Math.PI + 90
-  const normalizedAngle = angle < 0 ? angle + 360 : angle
-  const minute = (normalizedAngle / 360) * 1440
-
-  return snapMinute(minute)
+  return minuteFromPoint(point)
 }
 
 function isOnRing(event: ReactPointerEvent<SVGSVGElement | SVGElement>): boolean {
@@ -182,17 +192,31 @@ function enforceEndWithAnchorStart(startMinute: number, endMinute: number): Time
   }
 }
 
+function enforceCreateWindow(startMinute: number, endMinute: number): TimeSegment {
+  const normalizedStart = normalizeMinute(startMinute)
+  const normalizedEnd = normalizeMinute(endMinute)
+
+  if (normalizedStart === normalizedEnd) {
+    return {
+      startMinute: normalizedStart,
+      endMinute: normalizeMinute(normalizedStart + MINIMUM_DURATION),
+    }
+  }
+
+  return enforceMinimumDuration(normalizedStart, normalizedEnd, MINIMUM_DURATION)
+}
+
 function previewJobs(jobs: RoutineJob[], dragState: DragState | null): RoutineJob[] {
   if (!dragState) {
     return jobs
   }
 
   if (dragState.mode === 'creating') {
-    const window = enforceMinimumDuration(
-      dragState.startMinute,
-      dragState.currentMinute,
-      MINIMUM_DURATION,
-    )
+    if (!dragState.hasDragged) {
+      return jobs
+    }
+
+    const window = enforceCreateWindow(dragState.startMinute, dragState.currentMinute)
 
     return [
       ...jobs,
@@ -292,17 +316,20 @@ export function RadialClock({
       return
     }
 
-    const minute = minuteFromPointer(event)
-    if (minute === null || !isOnRing(event)) {
+    const point = viewBoxPointFromPointer(event)
+    if (!point || !isOnRing(event)) {
       return
     }
 
+    const minute = minuteFromPoint(point)
     onSelectJob(null)
     beginDrag({
       mode: 'creating',
       pointerId: event.pointerId,
       startMinute: minute,
       currentMinute: minute,
+      originPoint: point,
+      hasDragged: false,
     })
   }
 
@@ -369,15 +396,27 @@ export function RadialClock({
       return
     }
 
-    const minute = minuteFromPointer(event)
-    if (minute === null) {
+    const point = viewBoxPointFromPointer(event)
+    if (!point) {
       return
     }
 
     if (dragState.mode === 'creating') {
-      setDragState({ ...dragState, currentMinute: minute })
+      const distance = Math.hypot(
+        point.x - dragState.originPoint.x,
+        point.y - dragState.originPoint.y,
+      )
+      const hasDragged = dragState.hasDragged || distance >= CREATE_DRAG_THRESHOLD
+
+      setDragState({
+        ...dragState,
+        currentMinute: minuteFromPoint(point),
+        hasDragged,
+      })
       return
     }
+
+    const minute = minuteFromPoint(point)
 
     if (dragState.mode === 'resize-start') {
       setDragState({ ...dragState, currentMinute: minute })
@@ -398,12 +437,10 @@ export function RadialClock({
     }
 
     if (dragState.mode === 'creating') {
-      const window = enforceMinimumDuration(
-        dragState.startMinute,
-        dragState.currentMinute,
-        MINIMUM_DURATION,
-      )
-      onAddJob(window.startMinute, window.endMinute)
+      if (dragState.hasDragged) {
+        const window = enforceCreateWindow(dragState.startMinute, dragState.currentMinute)
+        onAddJob(window.startMinute, window.endMinute)
+      }
     } else if (dragState.mode === 'resize-start') {
       const window = enforceStartWithAnchorEnd(dragState.currentMinute, dragState.anchorEnd)
       onUpdateJobTime(dragState.jobId, window.startMinute, window.endMinute)
