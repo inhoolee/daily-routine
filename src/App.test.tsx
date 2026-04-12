@@ -1,6 +1,7 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import App from './App'
+import { encodeSharedRoutine } from './lib/share'
 
 const rect = {
   x: 0,
@@ -85,6 +86,7 @@ function persistJobs(
 describe('Daily Routine App', () => {
   beforeEach(() => {
     window.localStorage.clear()
+    window.history.replaceState(null, '', '/')
   })
 
   it('creates a job by dragging on the clock ring', () => {
@@ -309,5 +311,52 @@ describe('Daily Routine App', () => {
 
     const persisted = JSON.parse(window.localStorage.getItem('daily-routine.v1') || '{}')
     expect(persisted.state.timezone).toBe('America/New_York')
+  })
+
+  it('hydrates the app from a shared URL and clears the hash after mount', async () => {
+    const encoded = encodeSharedRoutine({
+      timezone: 'Asia/Seoul',
+      jobs: [
+        {
+          id: 'shared-1',
+          title: 'Shared Sleep',
+          color: '#ff0000',
+          startMinute: 1320,
+          endMinute: 360,
+          createdAt: '2026-04-12T00:00:00.000Z',
+          updatedAt: '2026-04-12T00:00:00.000Z',
+        },
+      ],
+      ui: {
+        selectedJobId: null,
+      },
+    })
+
+    window.history.replaceState(null, '', `/#r=${encoded}`)
+    render(<App />)
+    mockClockRect()
+
+    expect(screen.getByDisplayValue('Shared Sleep')).toBeInTheDocument()
+    expect(screen.getByText('22:00 - 06:00')).toBeInTheDocument()
+
+    await waitFor(() => {
+      expect(window.location.hash).toBe('')
+    })
+  })
+
+  it('disables the share button when there are no jobs', () => {
+    render(<App />)
+
+    expect(screen.getByRole('button', { name: 'Share Link' })).toBeDisabled()
+  })
+
+  it('shows a warning when shared URL data is invalid', () => {
+    window.history.replaceState(null, '', '/#r=invalid')
+
+    render(<App />)
+
+    expect(
+      screen.getByText('Shared link data could not be loaded. Showing your saved routine instead.'),
+    ).toBeInTheDocument()
   })
 })

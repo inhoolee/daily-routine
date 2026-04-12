@@ -1,4 +1,5 @@
-import { routineReducer } from './useRoutineStore'
+import { encodeSharedRoutine } from '../lib/share'
+import { loadInitialRoutineSnapshot, routineReducer } from './useRoutineStore'
 import type { RoutineState } from '../types'
 
 function createBaseState(): RoutineState {
@@ -22,6 +23,11 @@ function createBaseState(): RoutineState {
 }
 
 describe('routineReducer', () => {
+  beforeEach(() => {
+    window.localStorage.clear()
+    window.history.replaceState(null, '', '/')
+  })
+
   it('adds a job and selects it', () => {
     const state = createBaseState()
 
@@ -100,5 +106,69 @@ describe('routineReducer', () => {
 
     expect(next.timezone).toBe('Asia/Seoul')
     expect(state.timezone).toBe('UTC')
+  })
+
+  it('prefers a shared URL over local storage when loading the initial snapshot', () => {
+    window.localStorage.setItem(
+      'daily-routine.v1',
+      JSON.stringify({
+        version: 1,
+        state: {
+          timezone: 'UTC',
+          jobs: [
+            {
+              id: 'local-job',
+              title: 'Local Job',
+              color: '#000000',
+              startMinute: 60,
+              endMinute: 120,
+              createdAt: '2026-04-12T00:00:00.000Z',
+              updatedAt: '2026-04-12T00:00:00.000Z',
+            },
+          ],
+          ui: {
+            selectedJobId: 'local-job',
+          },
+        },
+      }),
+    )
+
+    const encoded = encodeSharedRoutine({
+      timezone: 'Asia/Seoul',
+      jobs: [
+        {
+          id: 'ignored-job-id',
+          title: 'Shared Job',
+          color: '#ff0000',
+          startMinute: 180,
+          endMinute: 240,
+          createdAt: '2026-04-12T00:00:00.000Z',
+          updatedAt: '2026-04-12T00:00:00.000Z',
+        },
+      ],
+      ui: {
+        selectedJobId: null,
+      },
+    })
+
+    window.history.replaceState(null, '', `/#r=${encoded}`)
+
+    const snapshot = loadInitialRoutineSnapshot()
+
+    expect(snapshot.source).toBe('share')
+    expect(snapshot.state.timezone).toBe('Asia/Seoul')
+    expect(snapshot.state.jobs[0].title).toBe('Shared Job')
+    expect(snapshot.state.jobs[0].id).not.toBe('ignored-job-id')
+    expect(snapshot.state.ui.selectedJobId).toBe(snapshot.state.jobs[0].id)
+  })
+
+  it('falls back when a shared URL payload is invalid', () => {
+    window.history.replaceState(null, '', '/#r=invalid')
+
+    const snapshot = loadInitialRoutineSnapshot()
+
+    expect(snapshot.source).toBe('default')
+    expect(snapshot.shareError).toBe(true)
+    expect(snapshot.state.jobs).toEqual([])
   })
 })

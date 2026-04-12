@@ -344,7 +344,7 @@ export function RadialClock({
     setHoverTooltip(null)
   }
 
-  function showTooltip(jobId: string, title: string, radius: number, segment: TimeSegment) {
+  function showTooltip(jobId: string, radius: number, segment: TimeSegment) {
     if (!svgRef.current) {
       return
     }
@@ -414,21 +414,19 @@ export function RadialClock({
   function onArcPointerEnter(
     _event: ReactPointerEvent<SVGPathElement>,
     jobId: string,
-    title: string,
     radius: number,
     segment: TimeSegment,
   ) {
-    showTooltip(jobId, title, radius, segment)
+    showTooltip(jobId, radius, segment)
   }
 
   function onArcPointerMove(
     _event: ReactPointerEvent<SVGPathElement>,
     jobId: string,
-    title: string,
     radius: number,
     segment: TimeSegment,
   ) {
-    showTooltip(jobId, title, radius, segment)
+    showTooltip(jobId, radius, segment)
   }
 
   function onArcPointerLeave() {
@@ -664,10 +662,10 @@ export function RadialClock({
                   strokeWidth={isSelected ? LANE_THICKNESS + 2 : LANE_THICKNESS}
                   onPointerDown={(event) => onArcPointerDown(event, job.id)}
                   onPointerEnter={(event) =>
-                    onArcPointerEnter(event, job.id, job.title, radius, segment)
+                    onArcPointerEnter(event, job.id, radius, segment)
                   }
                   onPointerMove={(event) =>
-                    onArcPointerMove(event, job.id, job.title, radius, segment)
+                    onArcPointerMove(event, job.id, radius, segment)
                   }
                   onPointerLeave={onArcPointerLeave}
                 />

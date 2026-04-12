@@ -23,6 +23,19 @@ export interface PersistedRoutineV1 {
   state: RoutineState
 }
 
+export interface SharedRoutineJob {
+  title: string
+  color: string
+  startMinute: number
+  endMinute: number
+}
+
+export interface SharedRoutineV1 {
+  version: 1
+  timezone: string
+  jobs: SharedRoutineJob[]
+}
+
 export interface TimeSegment {
   startMinute: number
   endMinute: number

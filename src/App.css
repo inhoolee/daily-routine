@@ -33,6 +33,10 @@
   max-width: 1180px;
 }
 
+.topbar__title {
+  min-width: 0;
+}
+
 .topbar h1 {
   margin: 0;
   font-size: clamp(1.6rem, 2.2vw, 2.4rem);
@@ -42,6 +46,46 @@
 .topbar p {
   margin: 0.45rem 0 0;
   color: var(--muted);
+}
+
+.topbar__actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.75rem;
+}
+
+.topbar__share {
+  border: 1px solid #b95e3c;
+  background: #fff6ed;
+  color: var(--ink);
+  border-radius: 8px;
+  padding: 0.55rem 0.8rem;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.topbar__share:hover:enabled {
+  border-color: var(--accent-strong);
+}
+
+.topbar__share:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.topbar__status,
+.topbar__warning {
+  font-size: 0.9rem;
+}
+
+.topbar__status {
+  color: var(--accent-strong);
+}
+
+.topbar__warning {
+  color: #9c2f22;
 }
 
 .layout-grid {
@@ -351,6 +395,11 @@
 
   .topbar {
     flex-direction: column;
+  }
+
+  .topbar__actions {
+    width: 100%;
+    align-items: stretch;
   }
 
   .timezone-picker {

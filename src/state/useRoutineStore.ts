@@ -1,5 +1,13 @@
 import { useEffect, useMemo, useReducer } from 'react'
-import { MINUTES_PER_DAY, type JobId, type PersistedRoutineV1, type RoutineJob, type RoutineState } from '../types'
+import {
+  MINUTES_PER_DAY,
+  type JobId,
+  type PersistedRoutineV1,
+  type RoutineJob,
+  type RoutineState,
+  type SharedRoutineV1,
+} from '../types'
+import { decodeSharedRoutine } from '../lib/share'
 import { normalizeMinute, shiftWindow } from '../lib/timeMath'
 
 const STORAGE_KEY = 'daily-routine.v1'
@@ -27,6 +35,12 @@ function createDefaultState(): RoutineState {
       selectedJobId: null,
     },
   }
+}
+
+export interface InitialRoutineSnapshot {
+  state: RoutineState
+  source: 'share' | 'local' | 'default'
+  shareError?: boolean
 }
 
 export type RoutineAction =
@@ -102,6 +116,27 @@ function createJobId(): string {
   }
 
   return `job-${Math.random().toString(36).slice(2, 10)}`
+}
+
+function createHydratedSharedState(sharedState: SharedRoutineV1): RoutineState {
+  const timestamp = new Date().toISOString()
+  const jobs = sharedState.jobs.map((job) => ({
+    id: createJobId(),
+    title: job.title,
+    color: job.color,
+    startMinute: normalizeMinute(job.startMinute),
+    endMinute: normalizeMinute(job.endMinute),
+    createdAt: timestamp,
+    updatedAt: timestamp,
+  }))
+
+  return {
+    timezone: sharedState.timezone || getDefaultTimezone(),
+    jobs,
+    ui: {
+      selectedJobId: jobs[0]?.id ?? null,
+    },
+  }
 }
 
 export function routineReducer(state: RoutineState, action: RoutineAction): RoutineState {
@@ -270,13 +305,64 @@ function parsePersistedState(raw: string | null): RoutineState | null {
 }
 
 export function loadInitialRoutineState(): RoutineState {
+  return loadInitialRoutineSnapshot().state
+}
+
+function getSharedStateFromLocation(location: Location): {
+  sharedState: SharedRoutineV1 | null
+  shareError: boolean
+} {
+  const hash = location.hash.startsWith('#') ? location.hash.slice(1) : location.hash
+  const params = new URLSearchParams(hash)
+  const encoded = params.get('r')
+
+  if (!encoded) {
+    return {
+      sharedState: null,
+      shareError: false,
+    }
+  }
+
+  const sharedState = decodeSharedRoutine(encoded)
+
+  return {
+    sharedState,
+    shareError: sharedState === null,
+  }
+}
+
+export function loadInitialRoutineSnapshot(): InitialRoutineSnapshot {
   if (typeof window === 'undefined') {
-    return createDefaultState()
+    return {
+      state: createDefaultState(),
+      source: 'default',
+    }
+  }
+
+  const { sharedState, shareError } = getSharedStateFromLocation(window.location)
+
+  if (sharedState) {
+    return {
+      state: createHydratedSharedState(sharedState),
+      source: 'share',
+    }
   }
 
   const persisted = parsePersistedState(window.localStorage.getItem(STORAGE_KEY))
 
-  return persisted ?? createDefaultState()
+  if (persisted) {
+    return {
+      state: persisted,
+      source: 'local',
+      ...(shareError ? { shareError: true } : {}),
+    }
+  }
+
+  return {
+    state: createDefaultState(),
+    source: 'default',
+    ...(shareError ? { shareError: true } : {}),
+  }
 }
 
 function serializeState(state: RoutineState): PersistedRoutineV1 {
@@ -287,7 +373,17 @@ function serializeState(state: RoutineState): PersistedRoutineV1 {
 }
 
 export function useRoutineStore() {
-  const [state, dispatch] = useReducer(routineReducer, undefined, loadInitialRoutineState)
+  const snapshot = useMemo(() => loadInitialRoutineSnapshot(), [])
+  const [state, dispatch] = useReducer(routineReducer, snapshot.state)
+
+  useEffect(() => {
+    if (snapshot.source !== 'share') {
+      return
+    }
+
+    const nextUrl = `${window.location.pathname}${window.location.search}`
+    window.history.replaceState(window.history.state, '', nextUrl)
+  }, [snapshot.source])
 
   useEffect(() => {
     const payload = serializeState(state)
@@ -368,6 +464,8 @@ export function useRoutineStore() {
   return {
     state,
     dispatch,
+    initialSource: snapshot.source,
+    shareError: snapshot.shareError ?? false,
     ...api,
   }
 }
