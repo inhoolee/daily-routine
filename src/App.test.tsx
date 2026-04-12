@@ -52,6 +52,36 @@ function createJobByDrag() {
   })
 }
 
+function persistJobs(
+  jobs: Array<{
+    id: string
+    title: string
+    color: string
+    startMinute: number
+    endMinute: number
+  }>,
+) {
+  const timestamp = '2026-04-12T00:00:00.000Z'
+
+  window.localStorage.setItem(
+    'daily-routine.v1',
+    JSON.stringify({
+      version: 1,
+      state: {
+        timezone: 'Asia/Seoul',
+        jobs: jobs.map((job) => ({
+          ...job,
+          createdAt: timestamp,
+          updatedAt: timestamp,
+        })),
+        ui: {
+          selectedJobId: null,
+        },
+      },
+    }),
+  )
+}
+
 describe('Daily Routine App', () => {
   beforeEach(() => {
     window.localStorage.clear()
@@ -65,6 +95,17 @@ describe('Daily Routine App', () => {
 
     expect(screen.getByDisplayValue('New Job')).toBeInTheDocument()
     expect(screen.getByText('00:00 - 06:00')).toBeInTheDocument()
+
+    const arc = document.querySelector('path.radial-clock__arc') as SVGPathElement
+    expect(arc.getAttribute('aria-label')).toBe('Job: New Job')
+
+    fireEvent.pointerEnter(arc)
+
+    expect(screen.getByTestId('radial-clock-tooltip')).toHaveTextContent('New Job')
+
+    fireEvent.pointerLeave(arc)
+
+    expect(screen.queryByTestId('radial-clock-tooltip')).not.toBeInTheDocument()
   })
 
   it('does not create a job on a single click of the clock ring', () => {
@@ -178,10 +219,62 @@ describe('Daily Routine App', () => {
 
     const arc = document.querySelector('path.radial-clock__arc') as SVGPathElement
     expect(arc.getAttribute('stroke')).toBe('#ff0000')
+    expect(arc.getAttribute('aria-label')).toBe('Job: Sleep')
+
+    fireEvent.pointerEnter(arc)
+
+    expect(screen.getByTestId('radial-clock-tooltip')).toHaveTextContent('Sleep')
 
     const persisted = JSON.parse(window.localStorage.getItem('daily-routine.v1') || '{}')
     expect(persisted.state.jobs[0].title).toBe('Sleep')
     expect(persisted.state.jobs[0].color).toBe('#ff0000')
+  })
+
+  it('applies the same tooltip title to wrapped job segments across midnight', () => {
+    persistJobs([
+      {
+        id: 'job-1',
+        title: 'Night Shift',
+        color: '#ff0000',
+        startMinute: 1380,
+        endMinute: 60,
+      },
+    ])
+
+    render(<App />)
+    mockClockRect()
+
+    const arcs = Array.from(document.querySelectorAll('path.radial-clock__arc')) as SVGPathElement[]
+
+    expect(arcs).toHaveLength(2)
+    expect(arcs.every((arc) => arc.getAttribute('aria-label') === 'Job: Night Shift')).toBe(true)
+
+    fireEvent.pointerEnter(arcs[0])
+    expect(screen.getByTestId('radial-clock-tooltip')).toHaveTextContent('Night Shift')
+
+    fireEvent.pointerLeave(arcs[0])
+    fireEvent.pointerEnter(arcs[1])
+    expect(screen.getByTestId('radial-clock-tooltip')).toHaveTextContent('Night Shift')
+  })
+
+  it('hides the tooltip when dragging starts on an arc', () => {
+    render(<App />)
+    mockClockRect()
+
+    createJobByDrag()
+
+    const arc = document.querySelector('path.radial-clock__arc') as SVGPathElement
+
+    fireEvent.pointerEnter(arc)
+    expect(screen.getByTestId('radial-clock-tooltip')).toHaveTextContent('New Job')
+
+    fireEvent.pointerDown(arc, {
+      button: 0,
+      pointerId: 9,
+      ...pointForMinute(180),
+    })
+
+    expect(screen.queryByTestId('radial-clock-tooltip')).not.toBeInTheDocument()
   })
 
   it('updates job time from the list and persists to localStorage', () => {
